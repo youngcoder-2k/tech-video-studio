@@ -2425,35 +2425,71 @@ function drawActor(ctx, actor, t) {
   const hasMeter = actor.meter != null;
   const hasLogoStrip = Array.isArray(actor.icons) && actor.icons.length > 0;
 
-  // Mode A: Hero Icon Card (clean visual icon centered above title + sub — ByteByteGo visual-first standard!)
+  // Mode A: Hero Icon Card — height-responsive so text NEVER touches or overflows the bottom border!
   if (hasIcon && !hasItems && !hasMeter && !hasLogoStrip) {
-    const iconSize = Math.min(68, b.h * 0.38);
-    const iconCy = b.y + b.h * 0.34;
+    if (b.h < 185) {
+      // Compact Horizontal Icon Card (ideal for multi-lane pipelines, partitions, and comparison rows)
+      const iconSize = Math.min(48, b.h * 0.44);
+      const iconCx = b.x + 22 + iconSize * 0.62;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(iconCx, b.cy, iconSize * 0.62, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fill();
+      ctx.strokeStyle = strokeCol;
+      ctx.globalAlpha *= 0.45;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
 
-    // Soft circular icon medallion
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(b.cx, iconCy, iconSize * 0.68, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fill();
-    ctx.strokeStyle = strokeCol;
-    ctx.globalAlpha *= 0.45;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
+      Icons.draw(ctx, actor.icon, iconCx, b.cy, iconSize, { animate: false });
 
-    Icons.draw(ctx, actor.icon, b.cx, iconCy, iconSize, { animate: false });
+      const textX = iconCx + iconSize * 0.62 + 18;
+      ctx.textAlign = 'left';
+      if (actor.sub) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 22px ${Theme.FONTS.sans}`;
+        ctx.fillText(actor.label || '', textX, b.cy - 6);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `600 16px ${Theme.FONTS.mono}`;
+        ctx.fillText(actor.sub, textX, b.cy + 22);
+      } else {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 23px ${Theme.FONTS.sans}`;
+        ctx.fillText(actor.label || '', textX, b.cy + 8);
+      }
+    } else {
+      // Vertical Centered Hero Icon Card (mathematically centered stack inside b.h)
+      const iconSize = Math.min(64, b.h * 0.30);
+      const medR = iconSize * 0.66;
+      const stackH = medR * 2 + 24 + 26 + (actor.sub ? 30 : 0);
+      const topStart = b.cy - stackH / 2;
+      const iconCy = topStart + medR;
 
-    const titleY = iconCy + iconSize * 0.68 + 34;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 25px ${Theme.FONTS.sans}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(actor.label || '', b.cx, titleY);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(b.cx, iconCy, medR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fill();
+      ctx.strokeStyle = strokeCol;
+      ctx.globalAlpha *= 0.45;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
 
-    if (actor.sub) {
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = `600 18px ${Theme.FONTS.mono}`;
-      ctx.fillText(actor.sub, b.cx, titleY + 32);
+      Icons.draw(ctx, actor.icon, b.cx, iconCy, iconSize, { animate: false });
+
+      const titleY = iconCy + medR + 34;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 24px ${Theme.FONTS.sans}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(actor.label || '', b.cx, titleY);
+
+      if (actor.sub) {
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `600 18px ${Theme.FONTS.mono}`;
+        ctx.fillText(actor.sub, b.cx, titleY + 30);
+      }
     }
   } else {
     // Mode B: Structured Header + Generous Spacing + Divider + Items / Meter / Multi-Logo Strip
@@ -2540,7 +2576,10 @@ function drawActor(ctx, actor, t) {
       ctx.fill();
       const fillW = Math.max(0, barW * clamp01(actor.meter));
       if (fillW > 2) {
-        const mCol = actor.meter > 0.85 ? '#F87171' : (actor.meter > 0.6 ? '#FACC15' : '#34D399');
+        const mCol = actor.meterColor
+          || (actor.status === 'ok' ? '#34D399'
+            : actor.status === 'error' ? '#F87171'
+              : (actor.meter > 0.85 ? '#F87171' : (actor.meter > 0.6 ? '#FACC15' : '#34D399')));
         ctx.beginPath();
         ctx.roundRect(b.x + padX, barY, fillW, barH, 8);
         ctx.fillStyle = mCol;

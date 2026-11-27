@@ -1,0 +1,470 @@
+{
+  "title": "Why Is Apache Kafka So Fast?",
+  "palette": "byteByteGoTrue",
+  "fps": 30,
+  "persona": "senior-sa",
+  "showCaptions": true,
+  "scenes": [
+    {
+      "id": "scene-1-kafka-paradox",
+      "chapter": "01. The Kafka Disk-Speed Paradox",
+      "backdrop": "dotMatrix",
+      "whiteboard": {
+        "actors": [
+          { "id": "producers", "kind": "box", "icon": "serverRack", "x": 250, "y": 540, "w": 290, "h": 215, "label": "Producers", "sub": "Microservices & Apps", "color": "#38BDF8", "initial": true },
+          { "id": "broker", "kind": "box", "icon": "kafkaLogo", "x": 760, "y": 540, "w": 330, "h": 235, "label": "Kafka Broker", "sub": "Distributed Event Log", "color": "#FACC15", "meter": 0.25, "initial": true },
+          { "id": "disk", "kind": "cylinder", "icon": "hardDiskPlatter", "x": 1245, "y": 420, "w": 280, "h": 185, "label": "Persistent Disk", "sub": "NVMe / HDD Log", "color": "#34D399", "initial": false },
+          { "id": "consumers", "kind": "box", "icon": "globeNet", "x": 1650, "y": 540, "w": 290, "h": 215, "label": "Consumers", "sub": "Analytics & Streams", "color": "#A78BFA", "initial": false },
+          { "id": "speedCard", "kind": "pill", "icon": "rocketBoost", "x": 1245, "y": 700, "w": 320, "h": 76, "label": "1M+ Events / Sec", "color": "#34D399", "initial": false }
+        ]
+      },
+      "beats": [
+        {
+          "role": "hook",
+          "duration": 14,
+          "title": "The Paradox: Written to Disk, Yet Millions of Events/Sec",
+          "subtitle": "Everyone assumes disks are slow — yet Kafka persists every byte to disk.",
+          "accent": "#34D399",
+          "narration": "Most engineers assume memory is fast and disks are slow. Yet Apache Kafka writes every message to disk and sustains millions of events per second.",
+          "actions": [
+            { "type": "connect", "from": "producers", "to": "broker", "p": 0.10, "dur": 0.45, "color": "#38BDF8" },
+            { "type": "packet", "from": "producers", "to": "broker", "p": 0.16, "dur": 0.9, "label": "EVENTS", "color": "#38BDF8", "count": 3, "stagger": 0.35 },
+            { "type": "spawn", "target": "disk", "p": 0.34, "dur": 0.45 },
+            { "type": "connect", "from": "broker", "to": "disk", "p": 0.42, "dur": 0.4, "color": "#34D399" },
+            { "type": "packet", "from": "broker", "to": "disk", "p": 0.48, "dur": 0.9, "label": "WRITE", "color": "#34D399", "count": 2, "stagger": 0.35 },
+            { "type": "spawn", "target": "speedCard", "p": 0.68, "dur": 0.45 },
+            { "type": "mutate", "target": "broker", "p": 0.72, "dur": 0.8, "meter": 0.88, "badge": "1M+ MSG/S ✔", "status": "ok" }
+          ]
+        },
+        {
+          "role": "context",
+          "duration": 15,
+          "title": "Why Traditional Message Queues Hit a Wall",
+          "subtitle": "In-memory queues track per-message locks and suffer random I/O spikes.",
+          "accent": "#F87171",
+          "narration": "Traditional brokers hold queues in memory, track per-message locks, and scatter random disk writes. When traffic spikes, memory saturates and throughput collapses.",
+          "actions": [
+            { "type": "spawn", "target": "consumers", "p": 0.08, "dur": 0.45 },
+            { "type": "connect", "from": "broker", "to": "consumers", "p": 0.16, "dur": 0.45, "color": "#A78BFA", "style": "dashed" },
+            { "type": "mutate", "target": "broker", "p": 0.35, "dur": 0.9, "meter": 0.96, "status": "error", "badge": "RAM SPIKE!" },
+            { "type": "callout", "target": "broker", "p": 0.45, "pUntil": 0.96, "text": "Per-message state & random disk I/O choke legacy brokers", "side": "bottom", "color": "#F87171" }
+          ]
+        },
+        {
+          "role": "turn",
+          "duration": 15,
+          "title": "Kafka's Secret: Mechanical Sympathy With Hardware",
+          "subtitle": "Five synergistic design choices align with disks, Linux kernels, and NICs.",
+          "accent": "#38BDF8",
+          "narration": "Kafka flips this design completely. Instead of fighting the operating system, Kafka aligns directly with modern disks, the Linux kernel, and network hardware.",
+          "actions": [
+            { "type": "mutate", "target": "broker", "p": 0.12, "dur": 0.8, "meter": 0.45, "status": "ok", "badge": "MECHANICAL SYMPATHY" },
+            { "type": "connect", "from": "disk", "to": "consumers", "p": 0.25, "dur": 0.45, "color": "#34D399", "style": "flow" },
+            { "type": "packet", "from": "producers", "to": "broker", "p": 0.36, "dur": 0.75, "label": "BATCH", "color": "#38BDF8", "count": 2, "stagger": 0.3 },
+            { "type": "packet", "from": "disk", "to": "consumers", "p": 0.55, "dur": 0.8, "label": "ZERO-COPY", "color": "#34D399", "count": 2, "stagger": 0.35 }
+          ],
+          "takeaway": "Kafka Achieves Extreme Speed Through 5 Hardware-Aligned Engineering Secrets"
+        }
+      ]
+    },
+    {
+      "id": "scene-2-sequential-append-log",
+      "chapter": "02. Secret #1 — Sequential Append-Only Commit Log",
+      "backdrop": "dotMatrix",
+      "whiteboard": {
+        "actors": [
+          { "id": "legacyGroup", "kind": "group", "icon": "warningAlert", "x": 420, "y": 555, "w": 640, "h": 540, "label": "Traditional Random Disk I/O", "color": "#F87171", "initial": true },
+          { "id": "randomDisk", "kind": "box", "icon": "hardDiskPlatter", "x": 420, "y": 445, "w": 460, "h": 215, "label": "Random Disk Seeks", "sub": "Scattered B-Tree Pages", "color": "#F87171", "meter": 0.08, "initial": true },
+          { "id": "slowMetric", "kind": "pill", "icon": "warningAlert", "x": 420, "y": 695, "w": 390, "h": 76, "label": "~100 KB/s (Seek Overhead)", "color": "#F87171", "initial": true },
+
+          { "id": "kafkaGroup", "kind": "group", "icon": "kafkaLogo", "x": 1340, "y": 555, "w": 960, "h": 540, "label": "Kafka Sequential Append-Only Log", "color": "#34D399", "initial": true },
+          { "id": "appendLog", "kind": "code", "icon": "binaryFile", "x": 1110, "y": 545, "w": 400, "h": 360, "label": "Partition 0 Log", "sub": "O(1) Tail Append Only", "color": "#34D399", "items": ["offset 0001 | order_created"], "initial": true },
+          { "id": "fastDisk", "kind": "box", "icon": "rocketBoost", "x": 1615, "y": 440, "w": 330, "h": 205, "label": "Sequential Stream", "sub": "Contiguous Blocks", "color": "#34D399", "meter": 0.25, "initial": false },
+          { "id": "segments", "kind": "cylinder", "icon": "boxArchive", "x": 1615, "y": 690, "w": 310, "h": 175, "label": "1 GB Segments", "sub": "O(1) File Drop", "color": "#FACC15", "initial": false }
+        ]
+      },
+      "beats": [
+        {
+          "role": "problem",
+          "duration": 14,
+          "title": "Why Random Disk Writes Destroy Throughput",
+          "subtitle": "Jumping across scattered blocks wastes milliseconds on seeks and locks.",
+          "accent": "#F87171",
+          "narration": "First, let's look at storage. Traditional databases scatter updates across random locations on disk, forcing constant seek overhead and expensive B-Tree index rebalancing.",
+          "actions": [
+            { "type": "spotlight", "targets": ["randomDisk", "slowMetric"], "p": 0.08, "pUntil": 0.96 },
+            { "type": "mutate", "target": "randomDisk", "p": 0.35, "status": "error", "badge": "BOTTLENECK ❌" },
+            { "type": "mutate", "target": "slowMetric", "p": 0.65, "dur": 0.7, "crossOut": true, "status": "error" }
+          ]
+        },
+        {
+          "role": "mechanism",
+          "duration": 14,
+          "title": "Kafka's Immutable Append-Only Commit Log",
+          "subtitle": "Never overwrite in place — always append strictly to the end in O(1).",
+          "accent": "#34D399",
+          "narration": "Kafka never modifies records in the middle of a file. Every incoming event simply appends to the end of an immutable log in O(1) time.",
+          "actions": [
+            { "type": "spotlight", "targets": ["appendLog"], "p": 0.04, "pUntil": 0.96 },
+            { "type": "appendItem", "target": "appendLog", "p": 0.16, "text": "offset 0002 | payment_ok", "color": "#38BDF8" },
+            { "type": "appendItem", "target": "appendLog", "p": 0.36, "text": "offset 0003 | item_shipped", "color": "#FACC15" },
+            { "type": "appendItem", "target": "appendLog", "p": 0.56, "text": "offset 0004 | email_sent", "color": "#34D399" },
+            { "type": "mutate", "target": "appendLog", "p": 0.72, "badge": "O(1) APPEND ✔", "status": "ok" }
+          ]
+        },
+        {
+          "role": "proof",
+          "duration": 15,
+          "title": "Sequential Disk Matches Random RAM Speed",
+          "subtitle": "Contiguous writes unlock OS read-ahead, write-behind, and 600+ MB/s.",
+          "accent": "#34D399",
+          "narration": "Sequential writes stream onto contiguous disk sectors, unleashing hardware prefetchers. Modern disk arrays hit over six hundred megabytes per second—matching random RAM speed.",
+          "actions": [
+            { "type": "clearSpotlight", "p": 0.04 },
+            { "type": "spawn", "target": "fastDisk", "p": 0.10, "dur": 0.45 },
+            { "type": "connect", "from": "appendLog", "to": "fastDisk", "p": 0.18, "dur": 0.4, "color": "#34D399", "style": "flow" },
+            { "type": "packet", "from": "appendLog", "to": "fastDisk", "p": 0.26, "dur": 0.85, "label": "SEQ I/O", "color": "#34D399", "count": 3, "stagger": 0.35 },
+            { "type": "mutate", "target": "fastDisk", "p": 0.52, "dur": 1.1, "meter": 0.94, "badge": "600+ MB/S ✔", "status": "ok" },
+            { "type": "callout", "target": "fastDisk", "p": 0.62, "pUntil": 0.96, "text": "6,000x faster than random seeks!", "side": "bottom", "color": "#34D399" }
+          ]
+        },
+        {
+          "role": "deepening",
+          "duration": 14,
+          "title": "Rolling Segments Make Deletion Virtually Free",
+          "subtitle": "No row-by-row deletes — drop entire expired 1 GB log files atomically.",
+          "accent": "#FACC15",
+          "narration": "Even cleanup stays virtually free. Kafka splits logs into rolling segment files, expiring old data by dropping one whole file instead of deleting rows.",
+          "actions": [
+            { "type": "spawn", "target": "segments", "p": 0.10, "dur": 0.45 },
+            { "type": "connect", "from": "appendLog", "to": "segments", "p": 0.20, "dur": 0.4, "color": "#FACC15" },
+            { "type": "packet", "from": "appendLog", "to": "segments", "p": 0.28, "dur": 0.9, "label": "ROLL", "color": "#FACC15" },
+            { "type": "mutate", "target": "segments", "p": 0.60, "badge": "INSTANT UNLINK ✔", "status": "ok" }
+          ],
+          "takeaway": "Secret #1: Append-Only Sequential Logs Turn Disks Into Streaming Powerhouses"
+        }
+      ]
+    },
+    {
+      "id": "scene-3-os-page-cache",
+      "chapter": "03. Secret #2 — Linux OS Page Cache vs JVM Heap",
+      "backdrop": "dotMatrix",
+      "whiteboard": {
+        "actors": [
+          { "id": "prod3", "kind": "box", "icon": "serverRack", "x": 210, "y": 540, "w": 240, "h": 195, "label": "Producer", "sub": "Raw Bytes", "color": "#38BDF8", "initial": true },
+
+          { "id": "jvmGroup", "kind": "group", "icon": "javaLogo", "x": 850, "y": 385, "w": 760, "h": 245, "label": "JVM User Space (Avoided for Caching)", "color": "#F87171", "initial": true },
+          { "id": "jvmHeap", "kind": "box", "icon": "javaLogo", "x": 680, "y": 395, "w": 330, "h": 170, "label": "JVM Heap Cache", "sub": "2x Object Overhead", "color": "#F87171", "meter": 0.35, "initial": true },
+          { "id": "gcFreeze", "kind": "pill", "icon": "trashSweep", "x": 1060, "y": 395, "w": 270, "h": 72, "label": "Stop-The-World GC", "color": "#F87171", "initial": false },
+
+          { "id": "kernelGroup", "kind": "group", "icon": "linuxPenguin", "x": 850, "y": 690, "w": 760, "h": 265, "label": "Linux Kernel Space (OS Page Cache)", "color": "#34D399", "initial": true },
+          { "id": "pageCache", "kind": "box", "icon": "ramChip", "x": 680, "y": 700, "w": 340, "h": 180, "label": "OS Page Cache", "sub": "Compact Raw RAM", "color": "#34D399", "meter": 0.20, "initial": true },
+          { "id": "disk3", "kind": "cylinder", "icon": "hardDiskPlatter", "x": 1080, "y": 700, "w": 230, "h": 175, "label": "Disk", "sub": "Async Flush", "color": "#38BDF8", "initial": true },
+
+          { "id": "cons3", "kind": "box", "icon": "userAvatar", "x": 1650, "y": 540, "w": 260, "h": 200, "label": "Consumer", "sub": "Instant RAM Hit", "color": "#34D399", "initial": true }
+        ]
+      },
+      "beats": [
+        {
+          "role": "problem",
+          "duration": 15,
+          "title": "Why Caching Inside JVM Heap Backfires",
+          "subtitle": "Java object headers double RAM usage and trigger long GC pauses.",
+          "accent": "#F87171",
+          "narration": "Kafka runs on the JVM, yet refuses to cache messages inside Java heap. Heavy heap caches double RAM usage and trigger brutal Garbage Collection pauses.",
+          "actions": [
+            { "type": "spotlight", "targets": ["jvmHeap", "gcFreeze"], "p": 0.06, "pUntil": 0.96 },
+            { "type": "mutate", "target": "jvmHeap", "p": 0.25, "dur": 1.1, "meter": 0.95, "status": "error", "badge": "GC PAUSE!" },
+            { "type": "spawn", "target": "gcFreeze", "p": 0.42, "dur": 0.45 },
+            { "type": "mutate", "target": "gcFreeze", "p": 0.68, "dur": 0.7, "crossOut": true, "status": "error" }
+          ]
+        },
+        {
+          "role": "mechanism",
+          "duration": 14,
+          "title": "Delegating Caching Directly to Linux OS Page Cache",
+          "subtitle": "Raw compact bytes live in kernel RAM with zero Java GC overhead.",
+          "accent": "#34D399",
+          "narration": "Instead, Kafka hands raw bytes directly to the Linux OS Page Cache. Because compact pages live outside Java, Garbage Collection never scans cached data.",
+          "actions": [
+            { "type": "clearSpotlight", "p": 0.04 },
+            { "type": "connect", "from": "prod3", "to": "pageCache", "p": 0.12, "dur": 0.45, "color": "#34D399" },
+            { "type": "packet", "from": "prod3", "to": "pageCache", "p": 0.20, "dur": 0.9, "label": "BYTES", "color": "#34D399", "count": 3, "stagger": 0.35 },
+            { "type": "mutate", "target": "pageCache", "p": 0.50, "dur": 1.0, "meter": 0.78, "badge": "ZERO GC ✔", "status": "ok" },
+            { "type": "spotlight", "targets": ["prod3", "pageCache", "disk3", "cons3"], "p": 0.52, "pUntil": 0.98 }
+          ]
+        },
+        {
+          "role": "deepening",
+          "duration": 14,
+          "title": "Write to RAM, Flush Async, Serve Consumers From RAM",
+          "subtitle": "Real-time consumers read straight from warm Page Cache without disk reads.",
+          "accent": "#38BDF8",
+          "narration": "Writes hit kernel RAM immediately and flush asynchronously to disk. Real-time consumers read straight from that warm Page Cache—never touching the physical drive.",
+          "actions": [
+            { "type": "connect", "from": "pageCache", "to": "disk3", "p": 0.10, "dur": 0.4, "color": "#38BDF8", "style": "dashed" },
+            { "type": "packet", "from": "pageCache", "to": "disk3", "p": 0.18, "dur": 0.9, "label": "ASYNC", "color": "#38BDF8", "count": 2, "stagger": 0.4 },
+            { "type": "connect", "from": "pageCache", "to": "cons3", "p": 0.36, "dur": 0.45, "color": "#34D399", "style": "flow" },
+            { "type": "packet", "from": "pageCache", "to": "cons3", "p": 0.45, "dur": 0.8, "label": "RAM HIT", "color": "#34D399", "count": 3, "stagger": 0.32 },
+            { "type": "mutate", "target": "cons3", "p": 0.74, "badge": "SUB-MS READ ✔", "status": "ok" }
+          ]
+        },
+        {
+          "role": "proof",
+          "duration": 14,
+          "title": "Bonus Win: Cache Survives Broker Restarts",
+          "subtitle": "Restarting the JVM never wipes out the Linux kernel Page Cache.",
+          "accent": "#34D399",
+          "narration": "There is another huge win. If a broker restarts, an in-process heap cache vanishes—but Linux OS Page Cache stays completely warm in kernel RAM.",
+          "actions": [
+            { "type": "mutate", "target": "jvmHeap", "p": 0.14, "dur": 0.6, "crossOut": true, "badge": "RESTARTED" },
+            { "type": "mutate", "target": "pageCache", "p": 0.38, "badge": "STAYS WARM ✔", "status": "ok" },
+            { "type": "callout", "target": "cons3", "p": 0.46, "pUntil": 0.96, "text": "Zero cold-cache penalty after broker deploys!", "side": "top", "color": "#34D399" }
+          ],
+          "takeaway": "Secret #2: Linux OS Page Cache Delivers RAM Speed With Zero JVM GC Stalls"
+        }
+      ]
+    },
+    {
+      "id": "scene-4-zero-copy-dma",
+      "chapter": "04. Secret #3 — Zero-Copy Transfer via sendfile() & DMA",
+      "backdrop": "dotMatrix",
+      "whiteboard": {
+        "actors": [
+          { "id": "tradGroup", "kind": "group", "icon": "warningAlert", "x": 960, "y": 385, "w": 1680, "h": 255, "label": "Traditional Transfer: 4 Data Copies & 4 Context Switches", "color": "#F87171", "initial": true },
+          { "id": "tDisk", "kind": "cylinder", "icon": "hardDiskPlatter", "x": 270, "y": 395, "w": 210, "h": 155, "label": "Disk", "sub": "Log File", "color": "#94A3B8", "initial": true },
+          { "id": "tKern", "kind": "box", "icon": "ramChip", "x": 625, "y": 395, "w": 265, "h": 145, "label": "Kernel Buf", "sub": "Copy #1 (DMA)", "color": "#FACC15", "initial": true },
+          { "id": "tApp", "kind": "box", "icon": "javaLogo", "x": 1005, "y": 395, "w": 270, "h": 145, "label": "App Space", "sub": "Copy #2 (CPU)", "color": "#F87171", "initial": true },
+          { "id": "tSock", "kind": "box", "icon": "ramChip", "x": 1375, "y": 395, "w": 265, "h": 145, "label": "Socket Buf", "sub": "Copy #3 (CPU)", "color": "#F87171", "initial": true },
+          { "id": "tNic", "kind": "icon", "icon": "networkCardNic", "x": 1690, "y": 378, "w": 122, "h": 122, "label": "NIC", "sub": "Copy #4", "color": "#F87171", "initial": true },
+
+          { "id": "zcGroup", "kind": "group", "icon": "lightningBolt", "x": 960, "y": 710, "w": 1680, "h": 270, "label": "Kafka Zero-Copy sendfile(): 0 CPU Copies, Direct DMA Highway", "color": "#34D399", "initial": false },
+          { "id": "zDisk", "kind": "cylinder", "icon": "hardDiskPlatter", "x": 270, "y": 715, "w": 210, "h": 160, "label": "Disk", "sub": "Log File", "color": "#34D399", "initial": false },
+          { "id": "zKern", "kind": "box", "icon": "ramChip", "x": 850, "y": 715, "w": 360, "h": 155, "label": "OS Page Cache", "sub": "sendfile() Syscall", "color": "#34D399", "initial": false },
+          { "id": "zNic", "kind": "icon", "icon": "networkCardNic", "x": 1640, "y": 692, "w": 136, "h": 136, "label": "10GbE NIC", "sub": "Direct DMA ✔", "color": "#34D399", "initial": false }
+        ]
+      },
+      "beats": [
+        {
+          "role": "problem",
+          "duration": 14,
+          "title": "The Hidden Cost of Traditional File-to-Network Reads",
+          "subtitle": "Standard read() + write() copies identical bytes four times across boundaries.",
+          "accent": "#F87171",
+          "narration": "Even with fast storage, network transfers normally waste massive CPU cycles. Standard read and write syscalls copy identical bytes four separate times.",
+          "actions": [
+            { "type": "connect", "from": "tDisk", "to": "tKern", "p": 0.08, "dur": 0.35, "color": "#FACC15" },
+            { "type": "packet", "from": "tDisk", "to": "tKern", "p": 0.14, "dur": 0.75, "label": "1", "color": "#FACC15" },
+            { "type": "connect", "from": "tKern", "to": "tApp", "p": 0.30, "dur": 0.35, "color": "#F87171" },
+            { "type": "packet", "from": "tKern", "to": "tApp", "p": 0.36, "dur": 0.75, "label": "2", "color": "#F87171" },
+            { "type": "connect", "from": "tApp", "to": "tSock", "p": 0.54, "dur": 0.35, "color": "#F87171" },
+            { "type": "packet", "from": "tApp", "to": "tSock", "p": 0.60, "dur": 0.75, "label": "3", "color": "#F87171" },
+            { "type": "connect", "from": "tSock", "to": "tNic", "p": 0.76, "dur": 0.35, "color": "#F87171" },
+            { "type": "packet", "from": "tSock", "to": "tNic", "p": 0.80, "dur": 0.7, "label": "4", "color": "#F87171" }
+          ]
+        },
+        {
+          "role": "mechanism",
+          "duration": 14,
+          "title": "Why User-Space Copies Burn CPU Cycles",
+          "subtitle": "Pulling payload bytes into Java only to push them back to the kernel is pure waste.",
+          "accent": "#F87171",
+          "narration": "Bytes move from disk to kernel, up into Java user space, back to socket buffers, and out to the NIC. The CPU burns cycles on untouched data.",
+          "actions": [
+            { "type": "spotlight", "targets": ["tApp", "tSock"], "p": 0.06, "pUntil": 0.96 },
+            { "type": "mutate", "target": "tApp", "p": 0.30, "dur": 0.7, "crossOut": true, "badge": "WASTED CPU ❌", "status": "error" },
+            { "type": "mutate", "target": "tSock", "p": 0.58, "dur": 0.7, "crossOut": true, "badge": "EXTRA COPY ❌", "status": "error" }
+          ]
+        },
+        {
+          "role": "breakthrough",
+          "duration": 14,
+          "title": "Zero-Copy sendfile(): Direct Page Cache to NIC",
+          "subtitle": "Linux hands a DMA descriptor straight to the network card — bypassing Java.",
+          "accent": "#34D399",
+          "narration": "Kafka removes that detour with Linux's sendfile() syscall. The kernel instructs DMA hardware to stream bytes directly from Page Cache onto the network card.",
+          "actions": [
+            { "type": "clearSpotlight", "p": 0.02 },
+            { "type": "spawn", "target": "zcGroup", "p": 0.06, "dur": 0.4 },
+            { "type": "spawn", "target": "zDisk", "p": 0.12, "dur": 0.4 },
+            { "type": "spawn", "target": "zKern", "p": 0.20, "dur": 0.4 },
+            { "type": "spawn", "target": "zNic", "p": 0.28, "dur": 0.4 },
+            { "type": "connect", "from": "zDisk", "to": "zKern", "p": 0.36, "dur": 0.4, "color": "#34D399" },
+            { "type": "connect", "from": "zKern", "to": "zNic", "p": 0.46, "dur": 0.45, "color": "#34D399", "style": "flow", "label": "DMA Direct Stream" },
+            { "type": "packet", "from": "zKern", "to": "zNic", "p": 0.56, "dur": 0.85, "label": "ZERO-COPY", "color": "#34D399", "count": 3, "stagger": 0.35 }
+          ]
+        },
+        {
+          "role": "proof",
+          "duration": 14,
+          "title": "0 CPU Data Copies → Saturating 10+ Gbps Links",
+          "subtitle": "Context switches drop 50%, freeing CPUs to handle millions of requests.",
+          "accent": "#34D399",
+          "narration": "Java application memory never touches a single payload byte. Context switches drop in half, CPU copies hit zero, and one broker saturates ten-gigabit links.",
+          "actions": [
+            { "type": "spotlight", "targets": ["zDisk", "zKern", "zNic"], "p": 0.06, "pUntil": 0.98 },
+            { "type": "mutate", "target": "zKern", "p": 0.24, "badge": "0 CPU COPIES ✔", "status": "ok" },
+            { "type": "packet", "from": "zKern", "to": "zNic", "p": 0.32, "dur": 0.65, "label": "10 Gbps", "color": "#34D399", "count": 4, "stagger": 0.26 },
+            { "type": "mutate", "target": "zNic", "p": 0.58, "badge": "LINE RATE ✔", "status": "ok" }
+          ],
+          "takeaway": "Secret #3: Zero-Copy sendfile() Streams Kernel RAM Directly to Network Hardware"
+        }
+      ]
+    },
+    {
+      "id": "scene-5-batching-compression-partitions",
+      "chapter": "05. Secrets #4 & #5 — Batching, Compression & Partitions",
+      "backdrop": "dotMatrix",
+      "whiteboard": {
+        "actors": [
+          { "id": "batchBox", "kind": "box", "icon": "boxArchive", "x": 250, "y": 545, "w": 300, "h": 240, "label": "Producer Batch", "sub": "linger.ms / batch.size", "color": "#38BDF8", "meter": 0.20, "initial": true },
+          { "id": "lz4Pill", "kind": "pill", "icon": "gear", "x": 620, "y": 545, "w": 225, "h": 78, "label": "LZ4 / Zstd", "color": "#FACC15", "initial": false },
+
+          { "id": "partGroup", "kind": "group", "icon": "kafkaLogo", "x": 1065, "y": 555, "w": 420, "h": 540, "label": "Topic Partitions (Parallel)", "color": "#34D399", "initial": true },
+          { "id": "p0", "kind": "box", "icon": "binaryFile", "x": 1065, "y": 385, "w": 330, "h": 135, "label": "Partition 0", "sub": "Broker 1 Leader", "color": "#34D399", "initial": true },
+          { "id": "p1", "kind": "box", "icon": "binaryFile", "x": 1065, "y": 555, "w": 330, "h": 135, "label": "Partition 1", "sub": "Broker 2 Leader", "color": "#38BDF8", "initial": true },
+          { "id": "p2", "kind": "box", "icon": "binaryFile", "x": 1065, "y": 725, "w": 330, "h": 135, "label": "Partition 2", "sub": "Broker 3 Leader", "color": "#A78BFA", "initial": true },
+
+          { "id": "cgGroup", "kind": "group", "icon": "serverRack", "x": 1615, "y": 555, "w": 390, "h": 540, "label": "Consumer Group", "color": "#A78BFA", "initial": false },
+          { "id": "c0", "kind": "pill", "icon": "userAvatar", "x": 1615, "y": 385, "w": 290, "h": 72, "label": "Worker 0 (off: 94)", "color": "#34D399", "initial": false },
+          { "id": "c1", "kind": "pill", "icon": "userAvatar", "x": 1615, "y": 555, "w": 290, "h": 72, "label": "Worker 1 (off: 82)", "color": "#38BDF8", "initial": false },
+          { "id": "c2", "kind": "pill", "icon": "userAvatar", "x": 1615, "y": 725, "w": 290, "h": 72, "label": "Worker 2 (off: 77)", "color": "#A78BFA", "initial": false }
+        ]
+      },
+      "beats": [
+        {
+          "role": "mechanism",
+          "duration": 14,
+          "title": "Secret #4: Smart Producer Batching",
+          "subtitle": "Grouping thousands of tiny messages turns network chatter into bulk streams.",
+          "accent": "#38BDF8",
+          "narration": "Our fourth secret happens before bytes hit the wire. Sending one tiny event per packet wastes TCP overhead, so producers group events into memory batches.",
+          "actions": [
+            { "type": "spotlight", "targets": ["batchBox"], "p": 0.08, "pUntil": 0.94 },
+            { "type": "mutate", "target": "batchBox", "p": 0.28, "dur": 1.4, "meter": 0.92, "badge": "64 KB BATCH ✔", "status": "ok" },
+            { "type": "callout", "target": "batchBox", "p": 0.50, "pUntil": 0.95, "text": "1 network round-trip carries 1,000+ records!", "side": "bottom", "color": "#38BDF8" }
+          ]
+        },
+        {
+          "role": "deepening",
+          "duration": 15,
+          "title": "End-to-End Batch Compression (LZ4 / Zstd)",
+          "subtitle": "Brokers store compressed batches directly — decompressing only at consumers.",
+          "accent": "#FACC15",
+          "narration": "Batching unlocks high compression ratios. Compressing batches with LZ4 or Zstd cuts bandwidth by seventy percent, and brokers store those compressed bytes directly untouched.",
+          "actions": [
+            { "type": "clearSpotlight", "p": 0.04 },
+            { "type": "spawn", "target": "lz4Pill", "p": 0.08, "dur": 0.45 },
+            { "type": "connect", "from": "batchBox", "to": "lz4Pill", "p": 0.16, "dur": 0.4, "color": "#FACC15" },
+            { "type": "packet", "from": "batchBox", "to": "lz4Pill", "p": 0.24, "dur": 0.85, "label": "100 KB", "color": "#38BDF8" },
+            { "type": "connect", "from": "lz4Pill", "to": "p1", "p": 0.42, "dur": 0.4, "color": "#34D399" },
+            { "type": "packet", "from": "lz4Pill", "to": "p1", "p": 0.50, "dur": 0.85, "label": "28 KB LZ4", "color": "#FACC15", "count": 2, "stagger": 0.35 },
+            { "type": "callout", "target": "lz4Pill", "p": 0.58, "pUntil": 0.96, "text": "-70% Network & Disk I/O!", "side": "bottom", "color": "#FACC15" }
+          ]
+        },
+        {
+          "role": "scale",
+          "duration": 14,
+          "title": "Secret #5: Horizontal Partition Parallelism",
+          "subtitle": "Every topic splits into independent logs distributed across brokers.",
+          "accent": "#34D399",
+          "narration": "Finally, one server can only scale so far. Kafka splits each topic into independent partitions across brokers, letting producers write in parallel.",
+          "actions": [
+            { "type": "connect", "from": "lz4Pill", "to": "p0", "p": 0.12, "dur": 0.4, "color": "#34D399" },
+            { "type": "connect", "from": "lz4Pill", "to": "p2", "p": 0.16, "dur": 0.4, "color": "#A78BFA" },
+            { "type": "packet", "from": "lz4Pill", "to": "p0", "p": 0.24, "dur": 0.8, "label": "KEY A", "color": "#34D399", "count": 2, "stagger": 0.4 },
+            { "type": "packet", "from": "lz4Pill", "to": "p1", "p": 0.30, "dur": 0.8, "label": "KEY B", "color": "#38BDF8", "count": 2, "stagger": 0.4 },
+            { "type": "packet", "from": "lz4Pill", "to": "p2", "p": 0.36, "dur": 0.8, "label": "KEY C", "color": "#A78BFA", "count": 2, "stagger": 0.4 },
+            { "type": "mutate", "target": "p0", "p": 0.60, "badge": "PARALLEL ✔", "status": "ok" },
+            { "type": "mutate", "target": "p1", "p": 0.66, "badge": "PARALLEL ✔", "status": "ok" },
+            { "type": "mutate", "target": "p2", "p": 0.72, "badge": "PARALLEL ✔", "status": "ok" }
+          ]
+        },
+        {
+          "role": "payoff",
+          "duration": 14,
+          "title": "Consumer Groups Scale Reads Linearly",
+          "subtitle": "Each worker owns dedicated partitions and tracks a tiny integer offset.",
+          "accent": "#A78BFA",
+          "narration": "Consumer groups assign each partition to a dedicated worker tracking one integer offset. Need twice the throughput? Add more partitions and consumers to scale linearly.",
+          "actions": [
+            { "type": "spawn", "target": "cgGroup", "p": 0.06, "dur": 0.4 },
+            { "type": "spawn", "target": "c0", "p": 0.12, "dur": 0.4 },
+            { "type": "spawn", "target": "c1", "p": 0.18, "dur": 0.4 },
+            { "type": "spawn", "target": "c2", "p": 0.24, "dur": 0.4 },
+            { "type": "connect", "from": "p0", "to": "c0", "p": 0.32, "dur": 0.35, "color": "#34D399", "style": "flow" },
+            { "type": "connect", "from": "p1", "to": "c1", "p": 0.36, "dur": 0.35, "color": "#38BDF8", "style": "flow" },
+            { "type": "connect", "from": "p2", "to": "c2", "p": 0.40, "dur": 0.35, "color": "#A78BFA", "style": "flow" },
+            { "type": "packet", "from": "p0", "to": "c0", "p": 0.48, "dur": 0.7, "label": "STREAM", "color": "#34D399", "count": 2, "stagger": 0.35 },
+            { "type": "packet", "from": "p1", "to": "c1", "p": 0.52, "dur": 0.7, "label": "STREAM", "color": "#38BDF8", "count": 2, "stagger": 0.35 },
+            { "type": "packet", "from": "p2", "to": "c2", "p": 0.56, "dur": 0.7, "label": "STREAM", "color": "#A78BFA", "count": 2, "stagger": 0.35 }
+          ],
+          "takeaway": "Secrets #4 & #5: Batching + LZ4 + Partitions Multiply Cluster Throughput Linearly"
+        }
+      ]
+    },
+    {
+      "id": "scene-6-five-pillars-synthesis",
+      "chapter": "06. The Complete High-Throughput Engine",
+      "backdrop": "dotMatrix",
+      "whiteboard": {
+        "actors": [
+          { "id": "s1", "kind": "box", "icon": "hardDiskPlatter", "x": 380, "y": 385, "w": 460, "h": 210, "label": "1. Sequential Log", "sub": "O(1) Append • 600+ MB/s", "color": "#34D399", "initial": true },
+          { "id": "s2", "kind": "box", "icon": "ramChip", "x": 960, "y": 385, "w": 460, "h": 210, "label": "2. OS Page Cache", "sub": "Kernel RAM • Zero JVM GC", "color": "#38BDF8", "initial": true },
+          { "id": "s3", "kind": "box", "icon": "networkCardNic", "x": 1540, "y": 385, "w": 460, "h": 210, "label": "3. Zero-Copy DMA", "sub": "sendfile() • 0 CPU Copies", "color": "#FACC15", "initial": true },
+          { "id": "s4", "kind": "box", "icon": "boxArchive", "x": 650, "y": 695, "w": 490, "h": 210, "label": "4. Batching & LZ4", "sub": "-70% Wire & Disk Payload", "color": "#FB923C", "initial": true },
+          { "id": "s5", "kind": "box", "icon": "kafkaLogo", "x": 1270, "y": 695, "w": 490, "h": 210, "label": "5. Partition Scale", "sub": "Parallel Brokers & Workers", "color": "#A78BFA", "initial": true }
+        ]
+      },
+      "beats": [
+        {
+          "role": "synthesis",
+          "duration": 14,
+          "title": "How All Five Pillars Reinforce Each Other",
+          "subtitle": "Disk I/O, kernel memory, and network hardware working as one pipeline.",
+          "accent": "#34D399",
+          "narration": "Put all five secrets together and the picture clicks. Sequential logs turn disks into streams, while Linux OS Page Cache eliminates Java GC stalls.",
+          "actions": [
+            { "type": "spotlight", "targets": ["s1", "s2"], "p": 0.08, "pUntil": 0.96 },
+            { "type": "mutate", "target": "s1", "p": 0.16, "badge": "600+ MB/S ✔", "status": "ok" },
+            { "type": "connect", "from": "s1", "to": "s2", "p": 0.36, "dur": 0.4, "color": "#34D399" },
+            { "type": "packet", "from": "s1", "to": "s2", "p": 0.44, "dur": 0.8, "label": "SEQ", "color": "#34D399" },
+            { "type": "mutate", "target": "s2", "p": 0.62, "badge": "ZERO GC ✔", "status": "ok" }
+          ]
+        },
+        {
+          "role": "synthesis",
+          "duration": 14,
+          "title": "End-to-End Efficiency Across the Entire Cluster",
+          "subtitle": "Zero-copy DMA + compressed batches + parallel partitions unlock millions/sec.",
+          "accent": "#FACC15",
+          "narration": "Zero-copy DMA streams straight to the NIC. Meanwhile, LZ4 batching and partitioned consumer groups multiply throughput linearly across entire server clusters.",
+          "actions": [
+            { "type": "spotlight", "targets": ["s3", "s4", "s5"], "p": 0.06, "pUntil": 0.94 },
+            { "type": "connect", "from": "s2", "to": "s3", "p": 0.14, "dur": 0.4, "color": "#38BDF8" },
+            { "type": "mutate", "target": "s3", "p": 0.22, "badge": "0 COPIES ✔", "status": "ok" },
+            { "type": "connect", "from": "s4", "to": "s5", "p": 0.44, "dur": 0.4, "color": "#FB923C" },
+            { "type": "packet", "from": "s4", "to": "s5", "p": 0.52, "dur": 0.8, "label": "LZ4", "color": "#FB923C" },
+            { "type": "mutate", "target": "s4", "p": 0.56, "badge": "-70% SIZE ✔", "status": "ok" },
+            { "type": "mutate", "target": "s5", "p": 0.74, "badge": "LINEAR SCALE ✔", "status": "ok" }
+          ]
+        },
+        {
+          "role": "closing",
+          "duration": 12,
+          "title": "Why Apache Kafka Is So Fast",
+          "subtitle": "Not magic — pure mechanical sympathy with modern systems hardware.",
+          "accent": "#34D399",
+          "narration": "Apache Kafka isn't fast by accident. It is fast because every layer is engineered with mechanical sympathy for modern disks, the Linux kernel, and high-speed networks.",
+          "actions": [
+            { "type": "clearSpotlight", "p": 0.06 },
+            { "type": "packet", "from": "s1", "to": "s2", "p": 0.22, "dur": 0.7, "label": "O(1)", "color": "#34D399" },
+            { "type": "packet", "from": "s2", "to": "s3", "p": 0.42, "dur": 0.7, "label": "DMA", "color": "#38BDF8" },
+            { "type": "packet", "from": "s4", "to": "s5", "p": 0.62, "dur": 0.7, "label": "1M+/S", "color": "#FACC15" }
+          ],
+          "takeaway": "Kafka = Sequential Disk + OS Page Cache + Zero-Copy DMA + Batch LZ4 + Partitions"
+        }
+      ]
+    }
+  ]
+}
